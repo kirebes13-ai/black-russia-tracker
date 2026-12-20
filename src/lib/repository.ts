@@ -54,11 +54,13 @@ export async function sellResale(id: string, sellPrice: number) {
 }
 
 export async function deleteShift(id: string) {
-  const { error } = await supabase.from('shifts').delete().eq('id', id).not('ended_at', 'is', null)
+  const { data, error } = await supabase.from('shifts').delete().eq('id', id).not('ended_at', 'is', null).select('id').maybeSingle()
   if (error) throw error
+  if (!data) throw new Error('SHIFT_NOT_DELETED')
 }
 
 export async function deleteResale(id: string) {
-  const { error } = await supabase.from('resales').delete().eq('id', id).not('sold_at', 'is', null)
+  const { data, error } = await supabase.from('resales').delete().eq('id', id).not('sold_at', 'is', null).select('id').maybeSingle()
   if (error) throw error
+  if (!data) throw new Error('RESALE_NOT_DELETED')
 }
