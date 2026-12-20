@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: 'Личный учёт смен и перепродаж в Black Russia',
   manifest: `${basePath}/manifest.json`,
   appleWebApp: { capable: true, title: 'BR Profit', statusBarStyle: 'default' },
-  icons: { icon: `${basePath}/icon.svg`, apple: `${basePath}/icon.svg` },
+  icons: { icon: [{ url: `${basePath}/icon.svg`, type: 'image/svg+xml' }, { url: `${basePath}/icon-512.png`, sizes: '512x512', type: 'image/png' }], apple: [{ url: `${basePath}/apple-touch-icon.png`, sizes: '180x180', type: 'image/png' }] },
 }
 
 export const viewport: Viewport = { themeColor: '#f4f6fa', width: 'device-width', initialScale: 1, viewportFit: 'cover' }

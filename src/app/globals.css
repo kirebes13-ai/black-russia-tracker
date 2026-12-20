@@ -1,11 +1,17 @@
 @import 'tailwindcss';
-:root { --canvas: #f4f6fa; --ink: #162033; --muted: #8390a5; --line: #e8edf4; }
+:root { --canvas: #f5f8ff; --ink: #13213d; --muted: #7e8ca8; --line: #e5ecf7; }
 * { box-sizing: border-box; }
 html { background: var(--canvas); }
-body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+body { margin: 0; background: radial-gradient(circle at 85% -10%, rgba(50,107,255,.10), transparent 28rem), var(--canvas); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; }
 button, input, select { font: inherit; }
-button { cursor: pointer; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(57, 112, 255, .28); outline-offset: 2px; }
-.card { background: #fff; border: 1px solid rgba(226, 232, 240, .75); border-radius: 22px; box-shadow: 0 14px 36px rgba(41, 61, 96, .07); }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(50, 107, 255, .28); outline-offset: 3px; }
+.card { background: rgba(255,255,255,.96); border: 1px solid rgba(229, 236, 247, .88); border-radius: 22px; box-shadow: 0 14px 36px rgba(41, 61, 96, .07); }
 .safe-bottom { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.goal-hero { background: linear-gradient(120deg, #241b78 0%, #326bff 54%, #19d7c2 115%); }
+.glass-button { border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.14); box-shadow: inset 0 1px rgba(255,255,255,.18); backdrop-filter: blur(14px); transition: transform .2s ease, background .2s ease; }
+.glass-button:hover { background: rgba(255,255,255,.22); transform: translateY(-1px); }
+.glass-button:active { transform: scale(.97); }
+.progress-ring { transition: stroke-dasharray 700ms cubic-bezier(.22,1,.36,1); }
+.progress-fill { transition: width 700ms cubic-bezier(.22,1,.36,1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }

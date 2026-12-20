@@ -1,14 +1,30 @@
 import { supabase } from './supabase'
-import type { JobType, Resale, Shift, TrackerData } from './types'
+import type { Goal, JobType, Resale, Shift, TrackerData } from './types'
 
 export async function loadTrackerData(): Promise<TrackerData> {
-  const [{ data: shifts, error: se }, { data: resales, error: re }] = await Promise.all([
+  const [{ data: shifts, error: se }, { data: resales, error: re }, { data: goal, error: ge }] = await Promise.all([
     supabase.from('shifts').select('*').order('started_at', { ascending: false }),
     supabase.from('resales').select('*').order('bought_at', { ascending: false }),
+    supabase.from('goals').select('*').order('created_at', { ascending: true }).limit(1).maybeSingle(),
   ])
   if (se) throw se
   if (re) throw re
-  return { shifts: (shifts ?? []) as Shift[], resales: (resales ?? []) as Resale[] }
+  if (ge) throw ge
+  return { shifts: (shifts ?? []) as Shift[], resales: (resales ?? []) as Resale[], goal: (goal ?? null) as Goal | null }
+}
+
+const PERSONAL_GOAL_ID = '00000000-0000-0000-0000-000000000001'
+
+export async function saveGoal(input: { name: string; targetAmount: number }): Promise<Goal> {
+  const { data: existing, error: readError } = await supabase.from('goals').select('id').order('created_at', { ascending: true }).limit(1).maybeSingle()
+  if (readError) throw readError
+  const values = { name: input.name.trim(), target_amount: Math.round(input.targetAmount) }
+  const query = existing
+    ? supabase.from('goals').update(values).eq('id', existing.id).select('*').single()
+    : supabase.from('goals').insert({ id: PERSONAL_GOAL_ID, ...values }).select('*').single()
+  const { data, error } = await query
+  if (error) throw error
+  return data as Goal
 }
 
 export async function startShift(input: { startBalance: number; jobType: JobType | null }) {
