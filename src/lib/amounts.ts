@@ -1,7 +1,7 @@
 export function parseGameAmount(value: string): number | null {
   const normalized = value.trim().toLowerCase().replace(/\s/g, '').replace(',', '.')
-  if (!normalized) return null
-  const match = normalized.match(/^(-?\d+(?:\.\d+)?)(кк|к)?$/)
+  if (!normalized || normalized.startsWith('-')) return null
+  const match = normalized.match(/^(\d+(?:\.\d+)?)(кк|к)?$/)
   if (!match) return null
   const base = Number(match[1])
   if (!Number.isFinite(base)) return null

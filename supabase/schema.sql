@@ -27,3 +27,4 @@ drop policy if exists "public shifts access" on public.shifts;
 drop policy if exists "public resales access" on public.resales;
 create policy "public shifts access" on public.shifts for all to anon, authenticated using (true) with check (true);
 create policy "public resales access" on public.resales for all to anon, authenticated using (true) with check (true);
+create unique index if not exists one_active_shift_idx on public.shifts ((ended_at is null)) where ended_at is null;
