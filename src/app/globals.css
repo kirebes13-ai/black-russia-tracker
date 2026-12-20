@@ -1,0 +1,11 @@
+@import 'tailwindcss';
+:root { --canvas: #f4f6fa; --ink: #162033; --muted: #8390a5; --line: #e8edf4; }
+* { box-sizing: border-box; }
+html { background: var(--canvas); }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(57, 112, 255, .28); outline-offset: 2px; }
+.card { background: #fff; border: 1px solid rgba(226, 232, 240, .75); border-radius: 22px; box-shadow: 0 14px 36px rgba(41, 61, 96, .07); }
+.safe-bottom { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
