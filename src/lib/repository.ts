@@ -52,3 +52,13 @@ export async function sellResale(id: string, sellPrice: number) {
   if (updateError) throw updateError
   if (!updated) throw new Error('RESALE_ALREADY_SOLD')
 }
+
+export async function deleteShift(id: string) {
+  const { error } = await supabase.from('shifts').delete().eq('id', id).not('ended_at', 'is', null)
+  if (error) throw error
+}
+
+export async function deleteResale(id: string) {
+  const { error } = await supabase.from('resales').delete().eq('id', id).not('sold_at', 'is', null)
+  if (error) throw error
+}

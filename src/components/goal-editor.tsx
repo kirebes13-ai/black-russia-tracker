@@ -30,10 +30,10 @@ export function GoalEditor({ goal, onSave, onClose }: { goal: Goal | null; onSav
 
   return <Modal title={goal ? 'Изменить цель' : 'Новая цель'} onClose={onClose}>
     <form onSubmit={submit} className="space-y-4">
-      <div className="rounded-2xl bg-[#eef4ff] p-4 text-[#326BFF]"><Target size={20}/><p className="mt-2 text-sm font-bold leading-5">Цель синхронизируется между устройствами через Supabase.</p></div>
-      <label className="block"><span className="mb-2 block text-sm font-bold text-[#52617a]">Название</span><input value={name} onChange={event => { setName(event.target.value); setError('') }} placeholder="BMW M5 F90 или бизнес" autoFocus className="w-full rounded-2xl border border-[#dfe8f5] bg-[#fbfdff] px-4 py-3 text-base font-semibold text-[#13213D] outline-none transition focus:border-[#326BFF]" /></label>
+      <div className="rounded-2xl bg-[rgba(61,124,255,.13)] p-4 text-[#326BFF]"><Target size={20}/><p className="mt-2 text-sm font-bold leading-5">Цель синхронизируется между устройствами через Supabase.</p></div>
+      <label className="block"><span className="mb-2 block text-sm font-bold text-[#52617a]">Название</span><input value={name} onChange={event => { setName(event.target.value); setError('') }} placeholder="BMW M5 F90 или бизнес" autoFocus className="w-full rounded-2xl border border-[#dfe8f5] bg-[#fbfdff] px-4 py-3 text-base font-semibold text-[#f5f7ff] outline-none transition focus:border-[#326BFF]" /></label>
       <AmountInput value={amount} onChange={value => { setAmount(value); setError('') }} label="Сумма цели" placeholder="15кк" />
-      {error && <p className="rounded-xl bg-[#fff0f1] px-3 py-2 text-sm font-bold text-[#d94c5b]">{error}</p>}
+      {error && <p className="rounded-xl bg-[rgba(244,63,94,.12)] px-3 py-2 text-sm font-bold text-[#d94c5b]">{error}</p>}
       <div className="flex gap-3 pt-2"><Button type="button" variant="ghost" onClick={onClose} className="flex-1"><X size={17}/>Отмена</Button><Button type="submit" disabled={saving} className="flex-1"><Check size={17}/>{saving ? 'Сохраняем…' : 'Сохранить'}</Button></div>
     </form>
   </Modal>
