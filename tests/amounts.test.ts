@@ -4,6 +4,8 @@ import { formatAmountInput, parseGameAmount, parseSignedGameAmount } from '@/lib
 describe('amount input formatting', () => {
   it('groups plain integer digits by thousands', () => {
     expect(formatAmountInput('267354')).toBe('267 354')
+    expect(formatAmountInput('1212121')).toBe('1 212 121')
+    expect(formatAmountInput('12121212')).toBe('12 121 212')
     expect(formatAmountInput('15000000')).toBe('15 000 000')
   })
 
