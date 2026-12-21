@@ -24,12 +24,21 @@ exports.handler = async function handler(event) {
   const method = event.httpMethod || event.requestContext?.httpMethod || 'GET'
   if (method === 'OPTIONS') return response(204)
 
-  const path = String(event.path || event.url || '/').replace(/^\/+/, '')
-  const query = event.rawQueryString
-    ? `?${event.rawQueryString}`
-    : event.queryStringParameters
-      ? `?${new URLSearchParams(event.queryStringParameters).toString()}`
-      : ''
+  const rawParams = event.rawQueryString ? new URLSearchParams(event.rawQueryString) : null
+  const params = rawParams || new URLSearchParams()
+  if (!rawParams) {
+    for (const [key, value] of Object.entries(event.queryStringParameters || {})) {
+      if (key !== '__proxy_path' && value !== undefined && value !== null) params.set(key, String(value))
+    }
+  }
+  const proxyPath = rawParams?.get('__proxy_path') || event.queryStringParameters?.__proxy_path
+  if (rawParams) {
+    rawParams.delete('__proxy_path')
+  }
+  const path = String(proxyPath || event.path || event.url || '/').replace(/^\/+/, '')
+  const target = new URL(`/${path}`, `${UPSTREAM.replace(/\/$/, '')}/`)
+  for (const [key, value] of params) target.searchParams.append(key, value)
+  const upstreamUrl = target.toString()
   const headers = new Headers()
   for (const [key, value] of Object.entries(event.headers || {})) {
     const lower = key.toLowerCase()
@@ -38,7 +47,7 @@ exports.handler = async function handler(event) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
-    const upstream = await fetch(`${UPSTREAM.replace(/\/$/, '')}/${path}${query}`, {
+    const upstream = await fetch(upstreamUrl, {
       method,
       headers,
       body: ['GET', 'HEAD'].includes(method) ? undefined : event.isBase64Encoded ? Buffer.from(event.body || '', 'base64') : event.body || undefined,
