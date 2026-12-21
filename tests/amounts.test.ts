@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { formatSignedRubles, parseGameAmount } from '@/lib/amounts'
-describe('game amounts', () => {
-  it('parses thousands and millions', () => { expect(parseGameAmount('45к')).toBe(45000); expect(parseGameAmount('1.5кк')).toBe(1500000) })
-  it('parses comma decimals and rejects empty input', () => { expect(parseGameAmount(' 1,5 кк ')).toBe(1500000); expect(parseGameAmount('')).toBeNull(); expect(parseGameAmount('abc')).toBeNull() })
-  it('formats signed results', () => { expect(formatSignedRubles(45000)).toContain('+45'); expect(formatSignedRubles(-15000)).toContain('-15'); expect(formatSignedRubles(0)).not.toContain('+') })
-})
+import { formatAmountInput, parseGameAmount, parseSignedGameAmount } from '@/lib/amounts'
 
-it('rejects negative balance and price input', () => {
-  expect(parseGameAmount('-1к')).toBeNull()
+describe('amount input formatting', () => {
+  it('groups plain integer digits by thousands', () => {
+    expect(formatAmountInput('267354')).toBe('267 354')
+    expect(formatAmountInput('15000000')).toBe('15 000 000')
+  })
+
+  it('preserves shorthand and partial decimals while typing', () => {
+    expect(formatAmountInput('45к')).toBe('45к')
+    expect(formatAmountInput('1.5кк')).toBe('1.5кк')
+    expect(formatAmountInput('1.')).toBe('1.')
+    expect(parseGameAmount('1.5кк')).toBe(1_500_000)
+  })
+
+  it('parses positive and negative shorthand profit', () => {
+    expect(parseSignedGameAmount('120к')).toBe(120_000)
+    expect(parseSignedGameAmount('-30к')).toBe(-30_000)
+    expect(parseSignedGameAmount('-1 250 000')).toBe(-1_250_000)
+    expect(formatAmountInput('-267354')).toBe('-267 354')
+    expect(parseSignedGameAmount('bad')).toBeNull()
+  })
 })

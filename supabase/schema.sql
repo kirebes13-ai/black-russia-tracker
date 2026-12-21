@@ -33,10 +33,19 @@ create extension if not exists pgcrypto;
 create table if not exists public.goals (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(btrim(name)) > 0),
+  category text not null default 'Другое',
+  initial_balance bigint not null default 0,
   target_amount bigint not null check (target_amount > 0),
+  deadline date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Keep existing installations compatible with the expanded goal editor.
+alter table public.goals
+  add column if not exists category text not null default 'Другое',
+  add column if not exists initial_balance bigint not null default 0,
+  add column if not exists deadline date;
 
 create or replace function public.set_goals_updated_at()
 returns trigger
