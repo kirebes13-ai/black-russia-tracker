@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-react'
-import { loadCachedTrackerData, loadErrorMessage, loadTrackerData } from '@/lib/repository'
+import { loadCachedTrackerData, loadErrorMessage, loadTrackerData, replayMutation } from '@/lib/repository'
+import { retryMutationQueue } from '@/lib/mutation-queue'
+import { startRealtimeSync, type RealtimeSyncStatus } from '@/lib/realtime-sync'
+import { supabase } from '@/lib/supabase'
 import type { TrackerData } from '@/lib/types'
 import { Sidebar, MobileNav } from './sidebar'
 import { HomeView } from './home-view'
@@ -13,6 +16,34 @@ import { Button } from './ui'
 export type Tab = 'home' | 'work' | 'resale'
 
 type LoadStatus = 'loading' | 'loaded' | 'error'
+type SyncStatus = RealtimeSyncStatus | 'starting'
+type QueueRetryResult = { applied: number }
+type QueueRetry = () => Promise<QueueRetryResult>
+
+export function syncStatusLabel(status: SyncStatus) {
+  return status === 'connected' ? 'Синхронизация включена'
+    : status === 'reconnecting' ? 'Переподключение'
+      : status === 'polling' ? 'Резервное обновление'
+        : status === 'error' ? 'Ошибка связи'
+          : 'Подключение'
+}
+
+export function createQueueRetryRunner(retry: QueueRetry, refresh: () => Promise<void>) {
+  let inFlight: Promise<QueueRetryResult> | null = null
+  return async (): Promise<QueueRetryResult> => {
+    if (inFlight) return inFlight
+    inFlight = (async () => {
+      const result = await retry()
+      if (result.applied > 0) await refresh()
+      return result
+    })()
+    try {
+      return await inFlight
+    } finally {
+      inFlight = null
+    }
+  }
+}
 
 export function AppShell() {
   const [tab, setTab] = useState<Tab>('home')
@@ -21,6 +52,8 @@ export function AppShell() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [loadStatus, setLoadStatus] = useState<LoadStatus>('loading')
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('starting')
+  const retryInFlight = useRef<Promise<void> | null>(null)
   const inFlight = useRef<Promise<void> | null>(null)
   const queued = useRef(false)
 
@@ -63,6 +96,7 @@ export function AppShell() {
   }, [])
 
   useEffect(() => {
+    let active = true
     const cached = loadCachedTrackerData()
     if (cached) {
       setData(cached)
@@ -70,10 +104,39 @@ export function AppShell() {
       setLoading(false)
       setLoadStatus('loaded')
     }
+
+    const retryQueued = createQueueRetryRunner(
+      async () => retryMutationQueue(replayMutation),
+      refresh,
+    )
+
+    const retrySafely = () => {
+      void retryQueued().catch(cause => {
+        if (active) setError(loadErrorMessage(cause))
+      })
+    }
+
+    retrySafely()
     void refresh()
+    const transport = startRealtimeSync({
+      supabase,
+      onRefresh: () => { void refresh() },
+      onStatus: status => {
+        if (!active) return
+        setSyncStatus(status)
+        if (status === 'connected') retrySafely()
+      },
+      isVisible: () => typeof document === 'undefined' || document.visibilityState === 'visible',
+    })
+
+    return () => {
+      active = false
+      transport.stop()
+    }
   }, [refresh])
 
   const loadLabel = loadStatus === 'loading' ? 'Загрузка' : loadStatus === 'error' ? 'Ошибка загрузки' : 'Данные загружены'
+  const syncLabel = syncStatusLabel(syncStatus)
 
   return <div className="min-h-screen lg:flex">
     <Sidebar tab={tab} onChange={setTab}/>
@@ -83,7 +146,8 @@ export function AppShell() {
           <div className="text-xs font-semibold text-[#69748e]">Данные из Supabase</div>
           <div className="flex items-center gap-2 rounded-full border border-white/8 bg-white/[.035] py-1.5 pl-3 pr-1.5 text-xs font-bold text-[#aeb8d0]">
             <span className={`h-2 w-2 rounded-full ${loadStatus === 'loaded' ? 'bg-[#34d399]' : loadStatus === 'error' ? 'bg-[#f43f5e]' : 'animate-pulse bg-[#6d63ff]'}`} />
-            {loadLabel}
+            <span>{loadLabel}</span>
+            <span className="border-l border-white/10 pl-2">{syncLabel}</span>
             <button type="button" onClick={() => void refresh()} className="rounded-full p-1.5 text-[#8d98b2] transition hover:bg-white/10 hover:text-white" aria-label="Загрузить данные заново">
               <RefreshCw size={14} className={loadStatus === 'loading' ? 'animate-spin' : ''}/>
             </button>

@@ -1,11 +1,37 @@
 import { describe, expect, it, vi } from 'vitest'
-vi.mock('@/lib/supabase', () => ({ supabase: {} }))
-import { loadErrorMessage, readTrackerCache, withRequestTimeout } from '@/lib/repository'
+const query = {
+  select: () => query,
+  order: () => query,
+  limit: () => query,
+  maybeSingle: () => query,
+  single: () => query,
+  eq: () => query,
+  is: () => query,
+  not: () => query,
+  update: () => query,
+  insert: () => query,
+  upsert: () => query,
+  delete: () => query,
+  then: (resolve: (value: unknown) => void) => resolve({ data: { start_balance: 1000 }, error: null }),
+}
+vi.mock('@/lib/supabase', () => ({ supabase: { from: () => query } }))
+import { loadErrorMessage, readTrackerCache, replayMutation, withRequestTimeout } from '@/lib/repository'
+import type { MutationOperation } from '@/lib/mutation-queue'
 import type { TrackerData } from '@/lib/types'
 
 const snapshot: TrackerData = { shifts: [], resales: [], goal: null }
 
 describe('repository network and cache safety', () => {
+  it('replays a queued start shift using its stored payload', async () => {
+    const operation = { id: 'queue-1', kind: 'startShift', payload: { id: 'shift-1', startBalance: 1000, jobType: null }, createdAt: '2026-12-23T00:00:00Z', attempts: 0 } as MutationOperation
+    await expect(replayMutation(operation)).resolves.toBeUndefined()
+  })
+
+  it('rejects an unknown queued operation kind', async () => {
+    const operation = { id: 'queue-1', kind: 'unknown', payload: {}, createdAt: '2026-12-23T00:00:00Z', attempts: 0 } as unknown as MutationOperation
+    await expect(replayMutation(operation)).rejects.toThrow('UNKNOWN_MUTATION_KIND')
+  })
+
   it('settles an unresponsive request within the hard deadline', async () => {
     await expect(withRequestTimeout(() => new Promise(() => {}), 5)).rejects.toThrow('Нет ответа от сервера (проверь сеть или VPN)')
   })

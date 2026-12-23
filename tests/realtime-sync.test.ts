@@ -37,7 +37,7 @@ describe('Realtime sync transport', () => {
     const client = fakeSupabase()
     const refresh = vi.fn()
     startRealtimeSync({ supabase: client, onRefresh: refresh, onStatus: vi.fn(), isVisible: () => true, debounceMs: 50 })
-    const handlers = client.channelInstance.on.mock.calls.map(call => call[2] as () => void)
+    const handlers = (client.channelInstance.on.mock.calls as unknown as unknown[][]).map(call => call[2] as () => void)
 
     handlers[0]()
     handlers[1]()

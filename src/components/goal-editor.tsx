@@ -7,6 +7,10 @@ import type { Goal, GoalCategory } from '@/lib/types'
 import { AmountInput } from './amount-input'
 import { Button, Modal } from './ui'
 
+export function mutationErrorMessage(error: unknown) {
+  return error instanceof Error && error.message ? error.message : 'Не удалось сохранить цель'
+}
+
 const categories: { value: GoalCategory; icon: typeof BriefcaseBusiness }[] = [
   { value: 'Машина', icon: BriefcaseBusiness }, { value: 'Бизнес', icon: MoreHorizontal },
   { value: 'Дом', icon: House }, { value: 'Скин / Аксы', icon: Gem }, { value: 'Другое', icon: MoreHorizontal },
@@ -31,8 +35,8 @@ export function GoalEditor({ goal, onSave, onClose }: { goal: Goal | null; onSav
     setSaving(true)
     try {
       await onSave({ name: name.trim(), category, initialBalance: parsedInitial, targetAmount: parsedTarget, deadline: deadline || null })
-    } catch {
-      setError('Не удалось сохранить цель. Проверь SQL-миграцию goals и сеть.')
+    } catch (error) {
+      setError(mutationErrorMessage(error))
     } finally {
       setSaving(false)
     }

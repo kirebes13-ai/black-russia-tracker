@@ -8,8 +8,8 @@ type RealtimeChannel = {
 }
 
 type RealtimeClient = {
-  channel: (name: string) => RealtimeChannel
-  removeChannel: (channel: RealtimeChannel) => unknown
+  channel: (name: string) => any
+  removeChannel: (channel: any) => unknown
 }
 
 type RealtimeSyncOptions = {

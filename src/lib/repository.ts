@@ -113,17 +113,51 @@ async function withMutationQueue<T>(kind: MutationOperation['kind'], payload: Re
   }
 }
 
-async function startShiftNow(input: { id: string; startBalance: number; jobType: JobType | null }) {
-  const { error } = await requestQuery(supabase.from('shifts').upsert({ id: input.id, start_balance: input.startBalance, job_type: input.jobType, started_at: new Date().toISOString() }, { onConflict: 'id' }))
+type StartShiftPayload = { id: string; startBalance: number; jobType: JobType | null; startedAt: string }
+type CreateResalePayload = { id: string; itemName: string; buyPrice: number; boughtAt: string }
+type FinishShiftPayload = { id: string; endBalance: number; endedAt: string }
+type SellResalePayload = { id: string; sellPrice: number; soldAt: string }
+type SaveGoalPayload = { name: string; category: GoalCategory; initialBalance: number; targetAmount: number; deadline: string | null }
+
+async function startShiftNow(input: StartShiftPayload) {
+  const { error } = await requestQuery(supabase.from('shifts').upsert({ id: input.id, start_balance: input.startBalance, job_type: input.jobType, started_at: input.startedAt }, { onConflict: 'id' }))
   if (error) throw error
 }
 
-async function createResaleNow(input: { id: string; itemName: string; buyPrice: number }) {
-  const { error } = await requestQuery(supabase.from('resales').upsert({ id: input.id, item_name: input.itemName, buy_price: input.buyPrice, bought_at: new Date().toISOString() }, { onConflict: 'id' }))
+async function createResaleNow(input: CreateResalePayload) {
+  const { error } = await requestQuery(supabase.from('resales').upsert({ id: input.id, item_name: input.itemName, buy_price: input.buyPrice, bought_at: input.boughtAt }, { onConflict: 'id' }))
   if (error) throw error
 }
 
-export async function saveGoal(input: { name: string; category: GoalCategory; initialBalance: number; targetAmount: number; deadline: string | null }): Promise<Goal> {
+async function finishShiftNow(input: FinishShiftPayload) {
+  const { data, error } = await requestQuery(supabase.from('shifts').select('start_balance').eq('id', input.id).is('ended_at', null).single())
+  if (error) throw error
+  const { data: updated, error: updateError } = await requestQuery(supabase.from('shifts').update({ ended_at: input.endedAt, end_balance: input.endBalance, profit: input.endBalance - data.start_balance }).eq('id', input.id).is('ended_at', null).select('id').maybeSingle())
+  if (updateError) throw updateError
+  if (!updated) throw new Error('SHIFT_ALREADY_FINISHED')
+}
+
+async function sellResaleNow(input: SellResalePayload) {
+  const { data, error } = await requestQuery(supabase.from('resales').select('buy_price').eq('id', input.id).is('sold_at', null).single())
+  if (error) throw error
+  const { data: updated, error: updateError } = await requestQuery(supabase.from('resales').update({ sold_at: input.soldAt, sell_price: input.sellPrice, profit: input.sellPrice - data.buy_price }).eq('id', input.id).is('sold_at', null).select('id').maybeSingle())
+  if (updateError) throw updateError
+  if (!updated) throw new Error('RESALE_ALREADY_SOLD')
+}
+
+async function deleteShiftNow(id: string) {
+  const { data, error } = await requestQuery(supabase.from('shifts').delete().eq('id', id).not('ended_at', 'is', null).select('id').maybeSingle())
+  if (error) throw error
+  if (!data) throw new Error('SHIFT_NOT_DELETED')
+}
+
+async function deleteResaleNow(id: string) {
+  const { data, error } = await requestQuery(supabase.from('resales').delete().eq('id', id).not('sold_at', 'is', null).select('id').maybeSingle())
+  if (error) throw error
+  if (!data) throw new Error('RESALE_NOT_DELETED')
+}
+
+async function saveGoalNow(input: SaveGoalPayload): Promise<Goal> {
   const { data: existing, error: readError } = await requestQuery(supabase.from('goals').select('id').order('created_at', { ascending: true }).limit(1).maybeSingle())
   if (readError) throw readError
   const values = { name: input.name.trim(), category: input.category, initial_balance: Math.round(input.initialBalance), target_amount: Math.round(input.targetAmount), deadline: input.deadline }
@@ -135,40 +169,50 @@ export async function saveGoal(input: { name: string; category: GoalCategory; in
   return data as Goal
 }
 
+export async function replayMutation(operation: MutationOperation): Promise<void> {
+  const payload = operation.payload
+  switch (operation.kind) {
+    case 'startShift': return startShiftNow(payload as unknown as StartShiftPayload)
+    case 'finishShift': return finishShiftNow(payload as unknown as FinishShiftPayload)
+    case 'createResale': return createResaleNow(payload as unknown as CreateResalePayload)
+    case 'sellResale': return sellResaleNow(payload as unknown as SellResalePayload)
+    case 'deleteShift': return deleteShiftNow(String(payload.id))
+    case 'deleteResale': return deleteResaleNow(String(payload.id))
+    case 'saveGoal': await saveGoalNow(payload as unknown as SaveGoalPayload); return
+    default: throw new Error('UNKNOWN_MUTATION_KIND')
+  }
+}
+
+export async function saveGoal(input: SaveGoalPayload): Promise<Goal> {
+  return withMutationQueue('saveGoal', input, () => saveGoalNow(input))
+}
+
 export async function startShift(input: { id?: string; startBalance: number; jobType: JobType | null }) {
   const id = input.id ?? newRecordId()
-  return withMutationQueue('startShift', { id, startBalance: input.startBalance, jobType: input.jobType }, () => startShiftNow({ id, startBalance: input.startBalance, jobType: input.jobType }))
+  const payload: StartShiftPayload = { id, startBalance: input.startBalance, jobType: input.jobType, startedAt: new Date().toISOString() }
+  return withMutationQueue('startShift', payload, () => startShiftNow(payload))
 }
 
 export async function finishShift(id: string, endBalance: number) {
-  const { data, error } = await requestQuery(supabase.from('shifts').select('start_balance').eq('id', id).is('ended_at', null).single())
-  if (error) throw error
-  const { data: updated, error: updateError } = await requestQuery(supabase.from('shifts').update({ ended_at: new Date().toISOString(), end_balance: endBalance, profit: endBalance - data.start_balance }).eq('id', id).is('ended_at', null).select('id').maybeSingle())
-  if (updateError) throw updateError
-  if (!updated) throw new Error('SHIFT_ALREADY_FINISHED')
+  const payload: FinishShiftPayload = { id, endBalance, endedAt: new Date().toISOString() }
+  return withMutationQueue('finishShift', payload, () => finishShiftNow(payload))
 }
 
 export async function createResale(input: { id?: string; itemName: string; buyPrice: number }) {
   const id = input.id ?? newRecordId()
-  return withMutationQueue('createResale', { id, itemName: input.itemName, buyPrice: input.buyPrice }, () => createResaleNow({ id, itemName: input.itemName, buyPrice: input.buyPrice }))
+  const payload: CreateResalePayload = { id, itemName: input.itemName, buyPrice: input.buyPrice, boughtAt: new Date().toISOString() }
+  return withMutationQueue('createResale', payload, () => createResaleNow(payload))
 }
 
 export async function sellResale(id: string, sellPrice: number) {
-  const { data, error } = await requestQuery(supabase.from('resales').select('buy_price').eq('id', id).is('sold_at', null).single())
-  if (error) throw error
-  const { data: updated, error: updateError } = await requestQuery(supabase.from('resales').update({ sold_at: new Date().toISOString(), sell_price: sellPrice, profit: sellPrice - data.buy_price }).eq('id', id).is('sold_at', null).select('id').maybeSingle())
-  if (updateError) throw updateError
-  if (!updated) throw new Error('RESALE_ALREADY_SOLD')
+  const payload: SellResalePayload = { id, sellPrice, soldAt: new Date().toISOString() }
+  return withMutationQueue('sellResale', payload, () => sellResaleNow(payload))
 }
 
 export async function deleteShift(id: string) {
-  const { data, error } = await requestQuery(supabase.from('shifts').delete().eq('id', id).not('ended_at', 'is', null).select('id').maybeSingle())
-  if (error) throw error
-  if (!data) throw new Error('SHIFT_NOT_DELETED')
+  return withMutationQueue('deleteShift', { id }, () => deleteShiftNow(id))
 }
 
 export async function deleteResale(id: string) {
-  const { data, error } = await requestQuery(supabase.from('resales').delete().eq('id', id).not('sold_at', 'is', null).select('id').maybeSingle())
-  if (error) throw error
-  if (!data) throw new Error('RESALE_NOT_DELETED')
+  return withMutationQueue('deleteResale', { id }, () => deleteResaleNow(id))
 }
