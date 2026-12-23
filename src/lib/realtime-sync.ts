@@ -21,6 +21,7 @@ type RealtimeSyncOptions = {
   reconnectBaseMs?: number
   maxReconnectAttempts?: number
   pollIntervalMs?: number
+  stableConnectionMs?: number
 }
 
 export function startRealtimeSync({
@@ -32,11 +33,13 @@ export function startRealtimeSync({
   reconnectBaseMs = 1_000,
   maxReconnectAttempts = 5,
   pollIntervalMs = 1_000,
+  stableConnectionMs = 30_000,
 }: RealtimeSyncOptions) {
   let channel: RealtimeChannel | null = null
   let stopped = false
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let stableConnectionTimer: ReturnType<typeof setTimeout> | undefined
   let reconnectAttempts = 0
   let stopPolling: (() => void) | undefined
 
@@ -82,7 +85,11 @@ export function startRealtimeSync({
   const handleStatus = (status: string) => {
     if (stopped) return
     if (status === 'SUBSCRIBED') {
-      reconnectAttempts = 0
+      if (stableConnectionTimer) clearTimeout(stableConnectionTimer)
+      stableConnectionTimer = setTimeout(() => {
+        stableConnectionTimer = undefined
+        reconnectAttempts = 0
+      }, stableConnectionMs)
       stopCurrentPolling()
       onStatus('connected')
       clearRefreshTimer()
@@ -109,7 +116,9 @@ export function startRealtimeSync({
       stopped = true
       clearRefreshTimer()
       if (reconnectTimer) clearTimeout(reconnectTimer)
+      if (stableConnectionTimer) clearTimeout(stableConnectionTimer)
       reconnectTimer = undefined
+      stableConnectionTimer = undefined
       stopCurrentPolling()
       if (channel) supabase.removeChannel(channel)
       channel = null

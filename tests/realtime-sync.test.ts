@@ -65,6 +65,22 @@ describe('Realtime sync transport', () => {
     expect(client.removeChannel).toHaveBeenCalled()
   })
 
+  it('falls back to polling after repeated unstable reconnects', () => {
+    vi.useFakeTimers()
+    const client = fakeSupabase()
+    const onStatus = vi.fn()
+    startRealtimeSync({ supabase: client, onRefresh: vi.fn(), onStatus, isVisible: () => true, reconnectBaseMs: 10, maxReconnectAttempts: 1, pollIntervalMs: 20 })
+
+    client.emitStatus('SUBSCRIBED')
+    client.emitStatus('CHANNEL_ERROR')
+    vi.advanceTimersByTime(10)
+    client.emitStatus('SUBSCRIBED')
+    client.emitStatus('TIMED_OUT')
+    vi.advanceTimersByTime(10)
+    client.emitStatus('CLOSED')
+    expect(onStatus).toHaveBeenCalledWith('polling')
+  })
+
   it('falls back to polling after reconnect attempts are exhausted', () => {
     vi.useFakeTimers()
     const client = fakeSupabase()

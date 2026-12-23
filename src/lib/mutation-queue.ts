@@ -10,7 +10,7 @@ export type MutationOperation = {
   attempts: number
 }
 
-export type MutationQueueResult = { applied: number; pending: number; conflicts: number }
+export type MutationQueueResult = { applied: number; pending: number; conflicts: number; discarded: number }
 
 type MutationExecutor = (operation: MutationOperation) => Promise<void>
 
@@ -95,6 +95,7 @@ export async function retryMutationQueue(execute: MutationExecutor): Promise<Mut
   const queue = loadMutationQueue()
   let applied = 0
   let conflicts = 0
+  let discarded = 0
   const pending: MutationOperation[] = []
 
   for (const operation of queue) {
@@ -102,11 +103,16 @@ export async function retryMutationQueue(execute: MutationExecutor): Promise<Mut
       await execute(operation)
       applied += 1
     } catch (error) {
-      if (isMutationConflict(error) || !isRetryableMutationError(error)) conflicts += 1
-      else pending.push({ ...operation, attempts: operation.attempts + 1 })
+      if (isMutationConflict(error) || !isRetryableMutationError(error)) {
+        conflicts += 1
+        discarded += 1
+      } else pending.push({ ...operation, attempts: operation.attempts + 1 })
     }
   }
 
-  saveMutationQueue(pending)
-  return { applied, pending: pending.length, conflicts }
+  const latest = loadMutationQueue()
+  const replayedIds = new Set(queue.map(operation => operation.id))
+  const newlyEnqueued = latest.filter(operation => !replayedIds.has(operation.id))
+  saveMutationQueue([...pending, ...newlyEnqueued])
+  return { applied, pending: pending.length + newlyEnqueued.length, conflicts, discarded }
 }

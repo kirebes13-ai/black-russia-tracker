@@ -33,7 +33,7 @@ describe('durable mutation queue', () => {
     const execute = vi.fn(async (operation: MutationOperation) => {
       expect(operation.payload).toMatchObject({ id: 'shift-1' })
     })
-    await expect(retryMutationQueue(execute)).resolves.toEqual({ applied: 1, pending: 0, conflicts: 0 })
+    await expect(retryMutationQueue(execute)).resolves.toEqual({ applied: 1, pending: 0, conflicts: 0, discarded: 0 })
     expect(execute).toHaveBeenCalledTimes(1)
     expect(loadMutationQueue()).toEqual([])
   })
@@ -46,9 +46,29 @@ describe('durable mutation queue', () => {
       if (operation.kind === 'startShift') throw new Error('Failed to fetch')
       throw Object.assign(new Error('SHIFT_ALREADY_FINISHED'), { code: 'SHIFT_ALREADY_FINISHED' })
     })
-    await expect(retryMutationQueue(execute)).resolves.toEqual({ applied: 0, pending: 1, conflicts: 1 })
+    await expect(retryMutationQueue(execute)).resolves.toEqual({ applied: 0, pending: 1, conflicts: 1, discarded: 1 })
     expect(loadMutationQueue().map(item => item.kind)).toEqual(['startShift'])
     expect(loadMutationQueue()[0].attempts).toBe(1)
+  })
+
+  it('preserves a mutation enqueued while replay is in flight', async () => {
+    vi.stubGlobal('window', { localStorage })
+    enqueueMutation('startShift', { id: 'shift-1', startBalance: 1000, jobType: null })
+    let release!: () => void
+    const execute = vi.fn(async () => new Promise<void>(resolve => { release = resolve }))
+    const replay = retryMutationQueue(execute)
+    await Promise.resolve()
+    enqueueMutation('createResale', { id: 'resale-1', itemName: 'Item', buyPrice: 500 })
+    release()
+    await replay
+    expect(loadMutationQueue().map(item => item.kind)).toEqual(['createResale'])
+  })
+
+  it('reports permanent queued failures as discarded mutations', async () => {
+    vi.stubGlobal('window', { localStorage })
+    enqueueMutation('saveGoal', { name: 'Goal' })
+    await expect(retryMutationQueue(async () => { throw new Error('permission denied') }))
+      .resolves.toMatchObject({ applied: 0, pending: 0, conflicts: 1, discarded: 1 })
   })
 
   it('does not classify permission and validation errors as retryable', () => {

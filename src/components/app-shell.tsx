@@ -17,7 +17,7 @@ export type Tab = 'home' | 'work' | 'resale'
 
 type LoadStatus = 'loading' | 'loaded' | 'error'
 type SyncStatus = RealtimeSyncStatus | 'starting'
-type QueueRetryResult = { applied: number }
+type QueueRetryResult = { applied: number; discarded?: number }
 type QueueRetry = () => Promise<QueueRetryResult>
 
 export function syncStatusLabel(status: SyncStatus) {
@@ -35,6 +35,9 @@ export function createQueueRetryRunner(retry: QueueRetry, refresh: () => Promise
     inFlight = (async () => {
       const result = await retry()
       if (result.applied > 0) await refresh()
+      if (result.discarded && result.discarded > 0) {
+        throw new Error('Не удалось применить сохранённое изменение. Проверьте данные и права доступа.')
+      }
       return result
     })()
     try {
