@@ -18,7 +18,8 @@ export function parseSignedGameAmount(value: string): number | null {
 
 export function formatAmountInput(value: string): string {
   if (!value || /[кk]/i.test(value)) return value
-  const match = value.match(/^(-?)(\d+)(\.\d*)?$/)
+  const compact = value.replace(/\s/g, '')
+  const match = compact.match(/^(-?)(\d+)(\.\d*)?$/)
   if (!match) return value
   const [, sign, integer, decimal = ''] = match
   const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
