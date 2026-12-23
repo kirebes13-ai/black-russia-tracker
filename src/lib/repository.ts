@@ -1,3 +1,4 @@
+import { enqueueMutation, isRetryableMutationError, type MutationOperation } from './mutation-queue'
 import { supabase } from './supabase'
 import type { Goal, GoalCategory, JobType, Resale, Shift, TrackerData } from './types'
 
@@ -92,6 +93,36 @@ export async function loadTrackerData(): Promise<TrackerData> {
 
 const PERSONAL_GOAL_ID = '00000000-0000-0000-0000-000000000001'
 
+function newRecordId() {
+  return crypto.randomUUID()
+}
+
+function queuedMutationError() {
+  return new Error('Нет связи. Изменение сохранено в очередь и будет отправлено позже.')
+}
+
+async function withMutationQueue<T>(kind: MutationOperation['kind'], payload: Record<string, unknown>, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action()
+  } catch (error) {
+    if (isRetryableMutationError(error)) {
+      enqueueMutation(kind, payload)
+      throw queuedMutationError()
+    }
+    throw error
+  }
+}
+
+async function startShiftNow(input: { id: string; startBalance: number; jobType: JobType | null }) {
+  const { error } = await requestQuery(supabase.from('shifts').upsert({ id: input.id, start_balance: input.startBalance, job_type: input.jobType, started_at: new Date().toISOString() }, { onConflict: 'id' }))
+  if (error) throw error
+}
+
+async function createResaleNow(input: { id: string; itemName: string; buyPrice: number }) {
+  const { error } = await requestQuery(supabase.from('resales').upsert({ id: input.id, item_name: input.itemName, buy_price: input.buyPrice, bought_at: new Date().toISOString() }, { onConflict: 'id' }))
+  if (error) throw error
+}
+
 export async function saveGoal(input: { name: string; category: GoalCategory; initialBalance: number; targetAmount: number; deadline: string | null }): Promise<Goal> {
   const { data: existing, error: readError } = await requestQuery(supabase.from('goals').select('id').order('created_at', { ascending: true }).limit(1).maybeSingle())
   if (readError) throw readError
@@ -104,9 +135,9 @@ export async function saveGoal(input: { name: string; category: GoalCategory; in
   return data as Goal
 }
 
-export async function startShift(input: { startBalance: number; jobType: JobType | null }) {
-  const { error } = await requestQuery(supabase.from('shifts').insert({ start_balance: input.startBalance, job_type: input.jobType, started_at: new Date().toISOString() }))
-  if (error) throw error
+export async function startShift(input: { id?: string; startBalance: number; jobType: JobType | null }) {
+  const id = input.id ?? newRecordId()
+  return withMutationQueue('startShift', { id, startBalance: input.startBalance, jobType: input.jobType }, () => startShiftNow({ id, startBalance: input.startBalance, jobType: input.jobType }))
 }
 
 export async function finishShift(id: string, endBalance: number) {
@@ -117,9 +148,9 @@ export async function finishShift(id: string, endBalance: number) {
   if (!updated) throw new Error('SHIFT_ALREADY_FINISHED')
 }
 
-export async function createResale(input: { itemName: string; buyPrice: number }) {
-  const { error } = await requestQuery(supabase.from('resales').insert({ item_name: input.itemName, buy_price: input.buyPrice, bought_at: new Date().toISOString() }))
-  if (error) throw error
+export async function createResale(input: { id?: string; itemName: string; buyPrice: number }) {
+  const id = input.id ?? newRecordId()
+  return withMutationQueue('createResale', { id, itemName: input.itemName, buyPrice: input.buyPrice }, () => createResaleNow({ id, itemName: input.itemName, buyPrice: input.buyPrice }))
 }
 
 export async function sellResale(id: string, sellPrice: number) {
