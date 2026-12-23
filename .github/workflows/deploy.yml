@@ -36,7 +36,6 @@ jobs:
         env:
           GITHUB_PAGES: true
           GITHUB_REPOSITORY: ${{ github.repository }}
-          NEXT_PUBLIC_SUPABASE_PROXY_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_PROXY_URL }}
           NEXT_PUBLIC_SUPABASE_URL: https://zlfepfpicvjhcnnyxqsp.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_8mPRuAreVh6OFRPuZRSH3Q_inPkLEy3
 
