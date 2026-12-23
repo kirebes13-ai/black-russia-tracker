@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, LoaderCircle, RefreshCw } from 'lucide-react'
 import { loadCachedTrackerData, loadErrorMessage, loadTrackerData } from '@/lib/repository'
 import { isSupabaseProxyEnabled, supabase } from '@/lib/supabase'
+import { startSyncPolling } from '@/lib/sync-polling'
 import type { TrackerData } from '@/lib/types'
 import { Sidebar, MobileNav } from './sidebar'
 import { HomeView } from './home-view'
@@ -59,7 +60,7 @@ export function AppShell() {
     window.addEventListener('focus', refreshOnReturn)
     window.addEventListener('pageshow', refreshOnReturn)
     document.addEventListener('visibilitychange', refreshWhenVisible)
-    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 15000)
+    const stopPolling = startSyncPolling(refreshOnReturn, () => document.visibilityState === 'visible', 1000)
     const channel = isSupabaseProxyEnabled ? null : supabase.channel('tracker-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, refreshOnReturn)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'resales' }, refreshOnReturn)
@@ -69,7 +70,7 @@ export function AppShell() {
       window.removeEventListener('focus', refreshOnReturn)
       window.removeEventListener('pageshow', refreshOnReturn)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
-      window.clearInterval(interval)
+      stopPolling()
       if (channel) void supabase.removeChannel(channel)
     }
   }, [refresh])
