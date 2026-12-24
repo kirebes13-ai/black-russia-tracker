@@ -36,8 +36,8 @@ jobs:
         env:
           GITHUB_PAGES: true
           GITHUB_REPOSITORY: ${{ github.repository }}
-          NEXT_PUBLIC_SUPABASE_URL: https://zlfepfpicvjhcnnyxqsp.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_8mPRuAreVh6OFRPuZRSH3Q_inPkLEy3
+          NEXT_PUBLIC_SUPABASE_URL: https://b9b1ebfbb44c71c4112c2f5f8afd3398.supa.tatnet.cloud
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_jYRswn0aiWQWsXAeSjCcN37eeCYm
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
