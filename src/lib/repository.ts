@@ -3,6 +3,10 @@ import { supabase } from './supabase'
 import type { Goal, GoalCategory, JobType, Resale, Shift, TrackerData } from './types'
 
 export const TRACKER_CACHE_KEY = 'br-profit-tracker-cache-v1'
+
+function trackerCacheKey(userId?: string) {
+  return userId ? `${TRACKER_CACHE_KEY}:${userId}` : TRACKER_CACHE_KEY
+}
 export const REQUEST_TIMEOUT_MS = 5_000
 export const REQUEST_TIMEOUT_MESSAGE = 'Нет ответа от сервера (проверь сеть или VPN)'
 
@@ -67,17 +71,17 @@ export function readTrackerCache(raw: string | null): TrackerData | null {
   }
 }
 
-export function loadCachedTrackerData(): TrackerData | null {
-  if (typeof window === 'undefined') return null
-  try { return readTrackerCache(window.localStorage.getItem(TRACKER_CACHE_KEY)) } catch { return null }
+export function loadCachedTrackerData(userId?: string): TrackerData | null {
+  if (typeof window === 'undefined' || !userId) return null
+  try { return readTrackerCache(window.localStorage.getItem(trackerCacheKey(userId))) } catch { return null }
 }
 
-function cacheTrackerData(data: TrackerData) {
+function cacheTrackerData(data: TrackerData, userId: string) {
   if (typeof window === 'undefined') return
-  try { window.localStorage.setItem(TRACKER_CACHE_KEY, JSON.stringify(data)) } catch { /* Storage may be disabled or full; network data remains available. */ }
+  try { window.localStorage.setItem(trackerCacheKey(userId), JSON.stringify(data)) } catch { /* Storage may be disabled or full; network data remains available. */ }
 }
 
-export async function loadTrackerData(): Promise<TrackerData> {
+export async function loadTrackerData(userId?: string): Promise<TrackerData> {
   const [{ data: shifts, error: se }, { data: resales, error: re }, { data: goal, error: ge }] = await Promise.all([
     requestQuery(supabase.from('shifts').select('*').order('started_at', { ascending: false })),
     requestQuery(supabase.from('resales').select('*').order('bought_at', { ascending: false })),
@@ -87,7 +91,7 @@ export async function loadTrackerData(): Promise<TrackerData> {
   if (re) throw re
   if (ge) throw ge
   const result = { shifts: (shifts ?? []) as Shift[], resales: (resales ?? []) as Resale[], goal: (goal ?? null) as Goal | null }
-  cacheTrackerData(result)
+  if (userId) cacheTrackerData(result, userId)
   return result
 }
 
@@ -106,7 +110,8 @@ async function withMutationQueue<T>(kind: MutationOperation['kind'], payload: Re
     return await action()
   } catch (error) {
     if (isRetryableMutationError(error)) {
-      enqueueMutation(kind, payload)
+      const { data } = await supabase.auth.getSession()
+      if (data.session?.user.id) enqueueMutation(data.session.user.id, kind, payload)
       throw queuedMutationError()
     }
     throw error

@@ -1,5 +1,9 @@
 export const MUTATION_QUEUE_KEY = 'br-profit-mutation-queue-v1'
 
+function queueKey(userId: string) {
+  return `${MUTATION_QUEUE_KEY}:${userId}`
+}
+
 export type MutationKind = 'startShift' | 'finishShift' | 'createResale' | 'sellResale' | 'deleteShift' | 'deleteResale' | 'saveGoal'
 
 export type MutationOperation = {
@@ -33,11 +37,12 @@ function isMutationOperation(value: unknown): value is MutationOperation {
     && value.attempts >= 0
 }
 
-export function loadMutationQueue(): MutationOperation[] {
+export function loadMutationQueue(userId?: string): MutationOperation[] {
+  if (!userId) return []
   const storage = getStorage()
   if (!storage) return []
   try {
-    const raw = storage.getItem(MUTATION_QUEUE_KEY)
+    const raw = storage.getItem(queueKey(userId))
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed) || !parsed.every(isMutationOperation)) return []
@@ -47,13 +52,13 @@ export function loadMutationQueue(): MutationOperation[] {
   }
 }
 
-function saveMutationQueue(queue: MutationOperation[]) {
+function saveMutationQueue(userId: string, queue: MutationOperation[]) {
   const storage = getStorage()
   if (!storage) return
-  try { storage.setItem(MUTATION_QUEUE_KEY, JSON.stringify(queue)) } catch { /* Storage may be disabled or full. */ }
+  try { storage.setItem(queueKey(userId), JSON.stringify(queue)) } catch { /* Storage may be disabled or full. */ }
 }
 
-export function enqueueMutation(kind: MutationKind, payload: Record<string, unknown>): MutationOperation {
+export function enqueueMutation(userId: string, kind: MutationKind, payload: Record<string, unknown>): MutationOperation {
   const operation: MutationOperation = {
     id: crypto.randomUUID(),
     kind,
@@ -61,14 +66,14 @@ export function enqueueMutation(kind: MutationKind, payload: Record<string, unkn
     createdAt: new Date().toISOString(),
     attempts: 0,
   }
-  const queue = loadMutationQueue()
+  const queue = loadMutationQueue(userId)
   queue.push(operation)
-  saveMutationQueue(queue)
+  saveMutationQueue(userId, queue)
   return operation
 }
 
-export function removeMutation(id: string) {
-  saveMutationQueue(loadMutationQueue().filter(operation => operation.id !== id))
+export function removeMutation(userId: string, id: string) {
+  saveMutationQueue(userId, loadMutationQueue(userId).filter(operation => operation.id !== id))
 }
 
 export function isRetryableMutationError(error: unknown): boolean {
@@ -91,8 +96,8 @@ export function isMutationConflict(error: unknown): boolean {
     || /already finished|already sold|not deleted/i.test(error.message)
 }
 
-export async function retryMutationQueue(execute: MutationExecutor): Promise<MutationQueueResult> {
-  const queue = loadMutationQueue()
+export async function retryMutationQueue(userId: string, execute: MutationExecutor): Promise<MutationQueueResult> {
+  const queue = loadMutationQueue(userId)
   let applied = 0
   let conflicts = 0
   let discarded = 0
@@ -110,9 +115,9 @@ export async function retryMutationQueue(execute: MutationExecutor): Promise<Mut
     }
   }
 
-  const latest = loadMutationQueue()
+  const latest = loadMutationQueue(userId)
   const replayedIds = new Set(queue.map(operation => operation.id))
   const newlyEnqueued = latest.filter(operation => !replayedIds.has(operation.id))
-  saveMutationQueue([...pending, ...newlyEnqueued])
+  saveMutationQueue(userId, [...pending, ...newlyEnqueued])
   return { applied, pending: pending.length + newlyEnqueued.length, conflicts, discarded }
 }
